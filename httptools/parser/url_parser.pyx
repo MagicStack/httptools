@@ -59,11 +59,14 @@ def parse_url(url):
         int off
         int ln
 
+    # Get the buffer first: it raises for objects that don't support the
+    # buffer protocol, and nothing has been allocated yet at that point.
+    PyObject_GetBuffer(url, &py_buf, PyBUF_SIMPLE)
+
     parsed = <uparser.http_parser_url*> \
                         PyMem_Malloc(sizeof(uparser.http_parser_url))
     uparser.http_parser_url_init(parsed)
 
-    PyObject_GetBuffer(url, &py_buf, PyBUF_SIMPLE)
     try:
         if py_buf.len > MAX_URL_LENGTH:
             # http_parser stores URL field offsets/lengths as uint16_t,

@@ -1,5 +1,7 @@
 import httptools
 
+import gc
+import tracemalloc
 import unittest
 from unittest import mock
 
@@ -686,6 +688,27 @@ class TestUrlParser(unittest.TestCase):
     def test_parser_url_10(self):
         with self.assertRaisesRegex(TypeError, 'a bytes-like object'):
             self.parse('dsf://aaa')
+
+    def test_parser_url_type_error_no_leak(self):
+        # parse_url() must not leak its parser struct when the argument
+        # doesn't support the buffer protocol.
+        def run(n):
+            for _ in range(n):
+                with self.assertRaises(TypeError):
+                    httptools.parse_url('http://example.com/')
+
+        run(100)
+        gc.collect()
+        tracemalloc.start()
+        try:
+            before, _ = tracemalloc.get_traced_memory()
+            run(10000)
+            gc.collect()
+            after, _ = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        # Each leaked struct is 32 bytes, so a leak shows up as ~320 KB.
+        self.assertLess(after - before, 10000)
 
     def test_parser_url_too_long(self):
         url = b'http://h/' + b'a' * 65535
